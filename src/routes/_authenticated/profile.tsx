@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { calculateProteinGoal, type ActivityLevel, type GoalType } from "@/lib/goal";
 import { Avatar } from "@/components/Avatar";
 import { toast } from "sonner";
-import { LogOut, Camera, Loader2 } from "lucide-react";
+import { LogOut, Camera, Loader2, Eye, EyeOff } from "lucide-react";
 import { useT, type Lang } from "@/lib/i18n";
 
 export const Route = createFileRoute("/_authenticated/profile")({
@@ -23,8 +23,13 @@ function ProfilePage() {
     protein_goal_g: number;
   } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [email, setEmail] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [showCurrent, setShowCurrent] = useState(false);
+  const [showNew, setShowNew] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -57,6 +62,40 @@ function ProfilePage() {
     }).eq("id", profile.id);
     setSaving(false);
     if (error) toast.error(error.message); else toast.success(t("saved"));
+  }
+
+  async function changePassword() {
+    if (!currentPassword || !newPassword) {
+      toast.error(t("password_required"));
+      return;
+    }
+    if (newPassword.length < 6) {
+      toast.error(t("password_too_short"));
+      return;
+    }
+    setChangingPassword(true);
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user?.email) {
+        toast.error(t("password_change_failed"));
+        return;
+      }
+      const { error: authErr } = await supabase.auth.signInWithPassword({ email: user.email, password: currentPassword });
+      if (authErr) {
+        toast.error(authErr.message || t("wrong_password"));
+        return;
+      }
+      const { error: updateErr } = await supabase.auth.updateUser({ password: newPassword });
+      if (updateErr) {
+        toast.error(updateErr.message || t("password_change_failed"));
+        return;
+      }
+      setCurrentPassword("");
+      setNewPassword("");
+      toast.success(t("password_changed"));
+    } finally {
+      setChangingPassword(false);
+    }
   }
 
   async function recalc() {
@@ -159,6 +198,30 @@ function ProfilePage() {
               <option value="cut">{t("goal_cut")}</option><option value="maintain">{t("goal_maintain")}</option><option value="bulk">{t("goal_bulk")}</option>
             </select>
           </Row>
+        </Group>
+
+        <Group title={t("change_password")}>
+          <Row label={t("current_password")}>
+            <div className="flex items-center justify-end gap-2">
+              <input type={showCurrent ? "text" : "password"} value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} tabIndex={0} style={{ pointerEvents: 'auto' }} className="bg-transparent text-right focus:outline-none" />
+              <button type="button" aria-label={t("toggle_show_password")} onClick={() => setShowCurrent((s) => !s)} className="size-9 rounded-full bg-transparent grid place-items-center">
+                {showCurrent ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+              </button>
+            </div>
+          </Row>
+          <Row label={t("new_password")}>
+            <div className="flex items-center justify-end gap-2">
+              <input type={showNew ? "text" : "password"} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} tabIndex={0} style={{ pointerEvents: 'auto' }} className="bg-transparent text-right focus:outline-none" />
+              <button type="button" aria-label={t("toggle_show_password")} onClick={() => setShowNew((s) => !s)} className="size-9 rounded-full bg-transparent grid place-items-center">
+                {showNew ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+              </button>
+            </div>
+          </Row>
+          <div className="px-4 py-3.5">
+            <button onClick={changePassword} disabled={changingPassword} className="w-full rounded-2xl bg-foreground text-brand py-3.5 font-semibold disabled:opacity-50">
+              {changingPassword ? t("saving") : t("change_password")}
+            </button>
+          </div>
         </Group>
 
         <button onClick={save} disabled={saving} className="w-full rounded-2xl bg-foreground text-brand py-3.5 font-semibold disabled:opacity-50">
